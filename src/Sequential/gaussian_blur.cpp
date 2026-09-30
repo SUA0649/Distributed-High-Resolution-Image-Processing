@@ -67,8 +67,7 @@ namespace sequential{
         //now just going to each pixel apply changes via the kernel weights and lets goo
         //Skip the first and bottom, and leftmost and rightmost since look at kernel bruh
         //Apply the filter multiple times for better bluring
-        int numPasses = 3;
-        for(int pass = 0 ; pass < numPasses ; ++pass){
+
         for(int y = 0; y < (int)height ; ++y){
             for(int x = 0; x < (int)width ; ++x){
                 for(int channel = 0 ; channel < 3 ; ++channel){
@@ -95,15 +94,12 @@ namespace sequential{
                 }
             }
         }
-        std::swap(src, toBeModified);
-        toBeModified = src;
 
-        }
         
         double t1 = omp_get_wtime();
 
         std::cout << "Convolution: " << (t1 - t0) << " s"
-                  << "  (" << numPasses << " passes, sigma=" << sigma
+                  <<" sigma=" << sigma
                   << ", kernel=" << ksize << "x" << ksize << ")\n";
 
         //-----------

@@ -8,6 +8,10 @@ namespace sequential {
     void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
 }
 
+namespace parallel {
+    void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
+}
+
 const fs::path LOAD_RELATIVE_DATA_DIR = "../../raw_data";
 const fs::path SAVE_RELATIVE_DATA_DIR = "../../transformed_data";
 
@@ -32,5 +36,7 @@ int main(int argc, char** argv){
     }
 
     sequential::applyGuassianBlur(imageHandler,2.00);
+
+    parallel::applyGuassianBlur(imageHandler,2.00);
     return 0;
 }
