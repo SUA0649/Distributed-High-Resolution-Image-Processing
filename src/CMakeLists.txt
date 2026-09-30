@@ -1,0 +1,30 @@
+#Min required version of cmake to be 3.15
+cmake_minimum_required(VERSION 3.15)
+
+
+#Just the project definition its just a string stating version name and what language its using standard way
+project(DistributedHigh-ResolutionImageProcessing VERSION 1.0 LANGUAGES CXX)
+
+#the ISO c++ version 17 will be followed, it tells the compiler to use c++ 17 features 
+set(CMAKE_CXX_STANDARD 17)
+
+#safety net if a user tries to use older compiler not supporting c++17 it will stop immediately 
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+#in general compilers use custom functions or shortcuts, here we turn them off
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(OpenMP REQUIRED)   
+
+#Static object for the common module with the name common library which includes the two common files
+add_library(common_library common/image_handler.cpp common/image_handler.hpp)
+
+#makes life easier publicly announces where header files are located, no need to use nested directories in anywhere for the common header files
+target_include_directories(common_library PUBLIC common)
+
+#just the exectuable file name and from who it is compiled by
+add_executable(testing main.cpp Sequential/gaussian_blur.cpp)
+
+
+#now link the library module created earlier to the executable
+target_link_libraries(testing PRIVATE common_library OpenMP::OpenMP_CXX)
