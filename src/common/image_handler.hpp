@@ -42,6 +42,7 @@ namespace common{
 
             //Non const to allow for direct modification
             std::vector<uint8_t>& getImagePixelData();
+            std::vector<uint8_t> getGrayScale();                            
 
             // Const version to allow for read-only access
             const std::vector<uint8_t>& getImagePixelData() const;
@@ -51,7 +52,7 @@ namespace common{
             const uint32_t getImageWidth() const;
             const uint32_t getImageHeight() const;
             const std::string getImageFileName() const;
-                
+            
         private:
         
             bool isBMPImageFile(std::ifstream& file) const;

@@ -6,6 +6,7 @@
 
 namespace sequential {
     void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
+    void applySobelEdgeDetection(common::ImageHandler& imageHandler);
 }
 
 namespace parallel {
@@ -35,8 +36,9 @@ int main(int argc, char** argv){
         std::cerr << "Failed to load image." << '\n';
     }
 
-    sequential::applyGuassianBlur(imageHandler,2.00);
+    //sequential::applyGuassianBlur(imageHandler,2.00);
 
-    parallel::applyGuassianBlur(imageHandler,2.00);
+    //parallel::applyGuassianBlur(imageHandler,2.00);       
+    sequential::applySobelEdgeDetection(imageHandler);
     return 0;
 }

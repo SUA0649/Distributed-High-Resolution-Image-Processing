@@ -10,7 +10,7 @@ namespace sequential{
     
     void applyGuassianBlur(common::ImageHandler& imageHandler, float sigma){
         const uint32_t width = imageHandler.getImageWidth();
-        const uint32_t height = imageHandler.getImageHeight();
+        const uint32_t height = imageHandler.getImageHeight();                      
         //Copy 
         std::vector<uint8_t> src = imageHandler.getImagePixelData();
         //both src and modified will be used
