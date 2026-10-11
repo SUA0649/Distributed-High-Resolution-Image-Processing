@@ -1,4 +1,5 @@
 #include "image_handler.hpp"
+#include "gaussian_blur.hpp"
 #include <vector>
 #include <iostream>
 #include <algorithm>
@@ -8,7 +9,7 @@
 
 namespace sequential{
     
-    void applyGuassianBlur(common::ImageHandler& imageHandler, float sigma){
+    void applyGaussianBlur(common::ImageHandler& imageHandler, float sigma){
         const uint32_t width = imageHandler.getImageWidth();
         const uint32_t height = imageHandler.getImageHeight();                      
         //Copy 
@@ -105,7 +106,9 @@ namespace sequential{
         //-----------
 
 
+        imageHandler.setImagePixelData(toBeModified);
         imageHandler.saveImage("gaussianed_" + imageHandler.getImageFileName(), "Gaussian_Blur", toBeModified);
+
     }
 
 }

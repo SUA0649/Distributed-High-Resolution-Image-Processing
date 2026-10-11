@@ -162,7 +162,11 @@ namespace common
         return imageFileName;
     }
 
-    std::vector<uint8_t> ImageHandler::getGrayScale()
+    void ImageHandler::setImagePixelData(std::vector<uint8_t> new_pixel_data){
+        imagePixelData = new_pixel_data;
+    }
+
+    void ImageHandler::makeGrayScale()
     {
         std::vector<uint8_t> src = this->getImagePixelData();
         const uint32_t width = this->getImageWidth();
@@ -185,6 +189,6 @@ namespace common
             grey_scale_1D[rgb_index + 1] = greyscale;
             grey_scale_1D[rgb_index + 2] = greyscale;
         }
-        return grey_scale_1D;
+        imagePixelData = grey_scale_1D;
     }
 }

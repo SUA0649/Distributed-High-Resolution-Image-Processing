@@ -1,6 +1,7 @@
 #include "image_handler.hpp"
 #include <vector>
 #include <algorithm>
+#include "gaussian_blur.hpp"
 #include <iostream>
 #include <cstdint>
 #include <cmath>
@@ -15,11 +16,13 @@ namespace sequential
         Grey Scaling the Image so that we can get better edge detection.
         Because color ruins things apparently.
         */
-        std::vector<std::uint8_t> Original_Grey_Scaled = imageHandler.getGrayScale();
-
+        imageHandler.makeGrayScale();
         std::cout << "Applying Edge Detection Sobel Algorithm: \n";
 
-        std::vector<std::uint8_t> toBeModified = Original_Grey_Scaled;
+
+        sequential::applyGaussianBlur(imageHandler,10.00);
+        std::vector<std::uint8_t> Original_Grey_Scaled = imageHandler.getImagePixelData();
+        std::vector<std::uint8_t> toBeModified = imageHandler.getImagePixelData();
         std::fill(toBeModified.begin() + BMP_HEADER_SIZE, toBeModified.end(), 0);
 
         // Start of the Sobel Edge Detection
@@ -47,13 +50,14 @@ namespace sequential
                 uint8_t gy = (Original_Grey_Scaled[top_left] + (Original_Grey_Scaled[top] * 2) + Original_Grey_Scaled[top_right] - Original_Grey_Scaled[bot_left] - (Original_Grey_Scaled[bot] * 2) - Original_Grey_Scaled[bot_right]);
                 uint8_t magnitude = std::clamp(std::sqrt(std::pow(gx, 2) + std::pow(gy, 2)), 0.0, 255.0);
 
-                Original_Grey_Scaled[mid] = magnitude;
-                Original_Grey_Scaled[mid + 1] = magnitude;
-                Original_Grey_Scaled[mid + 2] = magnitude;
+                toBeModified[mid] = magnitude;
+                toBeModified[mid + 1] = magnitude;
+                toBeModified[mid + 2] = magnitude;
             }
         }
 
-        imageHandler.saveImage("sobel_ " + imageHandler.getImageFileName(), "Sobel Edge Detection", toBeModified);
+
+        imageHandler.saveImage("sobel_" + imageHandler.getImageFileName(), "Sobel Edge Detection", toBeModified);
     }
 }
 

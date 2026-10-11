@@ -58,11 +58,11 @@ int main(int argc, char** argv){
 
     //sequential::applyGuassianBlur(imageHandler,2.00);
     //parallel::applyGuassianBlur(imageHandler,2.00);       
-    //sequential::applySobelEdgeDetection(imageHandler);
+    sequential::applySobelEdgeDetection(imageHandler);
 
     // Image Sharpening (Approach 1: 3x3 Convolution Kernel)
-    sequential::applyImageSharpening(imageHandler, 1.0f);
-    parallel::applyImageSharpening(imageHandler, 1.0f);
+    //sequential::applyImageSharpening(imageHandler, 1.0f);
+    //parallel::applyImageSharpening(imageHandler, 1.0f);
 
     return 0;
 }
