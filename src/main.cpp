@@ -7,14 +7,28 @@
 namespace sequential {
     void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
     void applySobelEdgeDetection(common::ImageHandler& imageHandler);
+    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f);
 }
 
 namespace parallel {
     void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
+    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f);
 }
 
-const fs::path LOAD_RELATIVE_DATA_DIR = "../../raw_data";
-const fs::path SAVE_RELATIVE_DATA_DIR = "../../transformed_data";
+static fs::path resolveDirectory(const std::string& dirName) {
+    const std::vector<fs::path> candidates = {
+        dirName,
+        fs::path("..") / dirName,
+        fs::path("../..") / dirName,
+        fs::path("../../..") / dirName
+    };
+    for (const auto& p : candidates) {
+        if (fs::exists(p) && fs::is_directory(p)) {
+            return p;
+        }
+    }
+    return fs::path("..") / dirName;
+}
 
 //Useful theory is that we are going to use 24 bit BMP image
 //Each pixel is represnted by 3 bytes (1 byte for each color channel: Red, Green, Blue)
@@ -25,7 +39,13 @@ int main(int argc, char** argv){
         return 1;
     }
 
-    common::ImageHandler imageHandler(LOAD_RELATIVE_DATA_DIR.string(), SAVE_RELATIVE_DATA_DIR.string());
+    fs::path loadDir = resolveDirectory("raw_data");
+    fs::path saveDir = loadDir.parent_path() / "transformed_data";
+    if (!fs::exists(saveDir)) {
+        fs::create_directories(saveDir);
+    }
+
+    common::ImageHandler imageHandler(loadDir.string(), saveDir.string());
     const std::string imageFilename = argv[1];
 
 
@@ -37,8 +57,12 @@ int main(int argc, char** argv){
     }
 
     //sequential::applyGuassianBlur(imageHandler,2.00);
-
     //parallel::applyGuassianBlur(imageHandler,2.00);       
-    sequential::applySobelEdgeDetection(imageHandler);
+    //sequential::applySobelEdgeDetection(imageHandler);
+
+    // Image Sharpening (Approach 1: 3x3 Convolution Kernel)
+    sequential::applyImageSharpening(imageHandler, 1.0f);
+    parallel::applyImageSharpening(imageHandler, 1.0f);
+
     return 0;
 }
