@@ -5,13 +5,13 @@
 #include <string>
 
 namespace sequential {
-    void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
+    void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f, bool toSave = true);
     void applySobelEdgeDetection(common::ImageHandler& imageHandler);
     void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f);
 }
 
 namespace parallel {
-    void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f);
+    void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f,bool toSave = true);
     void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f);
 }
 
@@ -56,13 +56,13 @@ int main(int argc, char** argv){
         std::cerr << "Failed to load image." << '\n';
     }
 
-    //sequential::applyGuassianBlur(imageHandler,2.00);
-    //parallel::applyGuassianBlur(imageHandler,2.00);       
+    sequential::applyGuassianBlur(imageHandler,2.00, true);
+    parallel::applyGuassianBlur(imageHandler,2.00, true);       
     //sequential::applySobelEdgeDetection(imageHandler);
 
     // Image Sharpening (Approach 1: 3x3 Convolution Kernel)
-    sequential::applyImageSharpening(imageHandler, 1.0f);
-    parallel::applyImageSharpening(imageHandler, 1.0f);
+    // sequential::applyImageSharpening(imageHandler, 1.0f);
+    // parallel::applyImageSharpening(imageHandler, 1.0f);
 
     return 0;
 }

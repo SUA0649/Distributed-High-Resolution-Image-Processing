@@ -8,11 +8,11 @@
 
 namespace sequential{
     
-    void applyGuassianBlur(common::ImageHandler& imageHandler, float sigma){
+    void applyGuassianBlur(common::ImageHandler& imageHandler, float sigma, bool toSave){
         const uint32_t width = imageHandler.getImageWidth();
         const uint32_t height = imageHandler.getImageHeight();                      
         //Copy 
-        std::vector<uint8_t> src = imageHandler.getImagePixelData();
+        std::vector<uint8_t> src = imageHandler.getOriginalPixelData()
         //both src and modified will be used
         std::vector<uint8_t> toBeModified = src;
         
@@ -103,9 +103,15 @@ namespace sequential{
                   << ", kernel=" << ksize << "x" << ksize << ")\n";
 
         //-----------
+        if(toSave){
+            imageHandler.saveImage("gaussianed_" + imageHandler.getImageFileName(), "Gaussian_Blur", toBeModified);
+            return;
+        }
 
+        //--------
+        //Keep latest modification
+        imageHandler.keepModified(toBeModified);
 
-        imageHandler.saveImage("gaussianed_" + imageHandler.getImageFileName(), "Gaussian_Blur", toBeModified);
     }
 
 }

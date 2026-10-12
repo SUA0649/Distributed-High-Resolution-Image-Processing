@@ -101,6 +101,8 @@ namespace common
 
         std::cout << "Read successfully, size: " << imagePixelData.size() << " bytes" << '\n';
 
+        original_imagePixelData = imagePixelData;
+        
         return true;
     }
 
@@ -162,6 +164,16 @@ namespace common
         return imageFileName;
     }
 
+    const std::vector<uint8_t>& ImageHandler::getOriginalPixelData() const
+    {
+        return original_imagePixelData;
+    }
+
+    void ImageHandler::keepModified(const std::vector<uint8_t>& modifiedPixelData)
+    {
+        imagePixelData = modifiedPixelData;
+    }
+    
     std::vector<uint8_t> ImageHandler::getGrayScale()
     {
         std::vector<uint8_t> src = this->getImagePixelData();

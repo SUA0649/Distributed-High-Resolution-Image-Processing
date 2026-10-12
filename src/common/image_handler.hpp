@@ -5,6 +5,7 @@
 #include<vector>
 #include<cstdint>
 #include<filesystem>
+#include<fstream>
 
 namespace fs = std::filesystem;
 
@@ -27,6 +28,7 @@ namespace common{
             fs::path savetargetDirectory;
             fs::path saveImagePath;
             std::vector<uint8_t> imagePixelData;
+            std::vector<uint8_t> original_imagePixelData;
             uint32_t imageWidth = 0;
             uint32_t imageHeight = 0;
 
@@ -44,14 +46,18 @@ namespace common{
             std::vector<uint8_t>& getImagePixelData();
             std::vector<uint8_t> getGrayScale();                            
 
-            // Const version to allow for read-only access
             const std::vector<uint8_t>& getImagePixelData() const;
-
+            
             size_t getImageDataSize() const;
             
             const uint32_t getImageWidth() const;
             const uint32_t getImageHeight() const;
             const std::string getImageFileName() const;
+            
+            // Const version to allow for read-only access
+            const std::vector<uint8_t>& getOriginalPixelData() const;
+
+            void keepModified(const std::vector<uint8_t>& modifiedPixelData);
             
         private:
         
