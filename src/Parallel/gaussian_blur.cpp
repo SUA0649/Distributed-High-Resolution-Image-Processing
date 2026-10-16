@@ -12,7 +12,7 @@ namespace parallel{
         const uint32_t width = imageHandler.getImageWidth();
         const uint32_t height = imageHandler.getImageHeight();
         //Copy 
-        std::vector<uint8_t> src = imageHandler.getOriginalPixelData()
+        std::vector<uint8_t> src = imageHandler.getOriginalPixelData();
         //both src and modified will be used
         std::vector<uint8_t> temp = src;
         std::vector<uint8_t> toBeModified = src;

@@ -174,29 +174,4 @@ namespace common
         imagePixelData = modifiedPixelData;
     }
     
-    std::vector<uint8_t> ImageHandler::getGrayScale()
-    {
-        std::vector<uint8_t> src = this->getImagePixelData();
-        const uint32_t width = this->getImageWidth();
-        const uint32_t height = this->getImageHeight();
-        size_t headerOffset = BMP_HEADER_SIZE;
-
-        int num_pixels = (int)width * (int)height;
-        std::vector<uint8_t> grey_scale_1D = src;
-
-        for (int i = 0; i < num_pixels; i++)
-        {
-            int rgb_index = headerOffset + (i * 3);
-
-            uint8_t R = src[rgb_index];
-            uint8_t G = src[rgb_index + 1];
-            uint8_t B = src[rgb_index + 2];
-
-            uint8_t greyscale = (uint8_t)((0.2999 * R) + (0.587 * G) + (0.144 * B));
-            grey_scale_1D[rgb_index] = greyscale;
-            grey_scale_1D[rgb_index + 1] = greyscale;
-            grey_scale_1D[rgb_index + 2] = greyscale;
-        }
-        return grey_scale_1D;
-    }
 }

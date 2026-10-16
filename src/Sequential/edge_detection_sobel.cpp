@@ -3,19 +3,49 @@
 #include <algorithm>
 #include <iostream>
 #include <cstdint>
+#include "algorithms_image.hpp"
 #include <cmath>
 namespace sequential
 {
+    void getGrayScale(common::ImageHandler &imageHandler)
+    {
+        std::vector<uint8_t> src = imageHandler.getImagePixelData();
+        const uint32_t width = imageHandler.getImageWidth();
+        const uint32_t height = imageHandler.getImageHeight();
+        size_t headerOffset = BMP_HEADER_SIZE;
+
+        int num_pixels = (int)width * (int)height;
+        std::vector<uint8_t> grey_scale_1D = src;
+
+        for (int i = 0; i < num_pixels; i++)
+        {
+            int rgb_index = headerOffset + (i * 3);
+
+            uint8_t R = src[rgb_index];
+            uint8_t G = src[rgb_index + 1];
+            uint8_t B = src[rgb_index + 2];
+
+            uint8_t greyscale = (uint8_t)((0.2999 * R) + (0.587 * G) + (0.144 * B));
+            grey_scale_1D[rgb_index] = greyscale;
+            grey_scale_1D[rgb_index + 1] = greyscale;
+            grey_scale_1D[rgb_index + 2] = greyscale;
+        }
+        imageHandler.keepModified(grey_scale_1D);
+    }
+
     void applySobelEdgeDetection(common::ImageHandler &imageHandler)
     {
         const uint32_t img_width = imageHandler.getImageWidth();
         const uint32_t img_height = imageHandler.getImageHeight();
 
+
         /*
         Grey Scaling the Image so that we can get better edge detection.
         Because color ruins things apparently.
         */
-        std::vector<std::uint8_t> Original_Grey_Scaled = imageHandler.getGrayScale();
+        applyGuassianBlur(imageHandler,3.0,0);
+        getGrayScale(imageHandler);
+        std::vector<std::uint8_t> Original_Grey_Scaled = imageHandler.getImagePixelData();
 
         std::cout << "Applying Edge Detection Sobel Algorithm: \n";
 
@@ -47,14 +77,14 @@ namespace sequential
                 uint8_t gy = (Original_Grey_Scaled[top_left] + (Original_Grey_Scaled[top] * 2) + Original_Grey_Scaled[top_right] - Original_Grey_Scaled[bot_left] - (Original_Grey_Scaled[bot] * 2) - Original_Grey_Scaled[bot_right]);
                 uint8_t magnitude = std::clamp(std::sqrt(std::pow(gx, 2) + std::pow(gy, 2)), 0.0, 255.0);
 
-                Original_Grey_Scaled[mid] = magnitude;
-                Original_Grey_Scaled[mid + 1] = magnitude;
-                Original_Grey_Scaled[mid + 2] = magnitude;
+                toBeModified[mid] = magnitude;
+                toBeModified[mid + 1] = magnitude;
+                toBeModified[mid + 2] = magnitude;
             }
         }
 
         imageHandler.saveImage("sobel_ " + imageHandler.getImageFileName(), "Sobel Edge Detection", toBeModified);
+        
     }
 }
-
 // Changes to consider, what if I somehow change the picture, so that It can actually be converted to an image, or shorten it with grayscale.

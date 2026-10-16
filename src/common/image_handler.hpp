@@ -44,7 +44,6 @@ namespace common{
 
             //Non const to allow for direct modification
             std::vector<uint8_t>& getImagePixelData();
-            std::vector<uint8_t> getGrayScale();                            
 
             const std::vector<uint8_t>& getImagePixelData() const;
             

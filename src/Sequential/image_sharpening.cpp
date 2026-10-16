@@ -2,6 +2,7 @@
 #include <vector>
 #include <iostream>
 #include <algorithm>
+#include "algorithms_image.hpp"
 #include <cmath>
 #include <cstdint>
 #include <omp.h>

@@ -23,7 +23,8 @@ add_library(common_library common/image_handler.cpp common/image_handler.hpp)
 target_include_directories(common_library PUBLIC common)
 
 #just the exectuable file name and from who it is compiled by
-add_executable(testing main.cpp Sequential/gaussian_blur.cpp Parallel/gaussian_blur.cpp Sequential/edge_detection_sobel.cpp Sequential/image_sharpening.cpp Parallel/image_sharpening.cpp)
+add_executable(testing main.cpp Sequential/gaussian_blur.cpp Parallel/gaussian_blur.cpp Sequential/edge_detection_sobel.cpp Sequential/image_sharpening.cpp Parallel/image_sharpening.cpp
+    Sequential/algorithms_image.hpp)
 
 
 #now link the library module created earlier to the executable

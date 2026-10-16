@@ -56,9 +56,9 @@ int main(int argc, char** argv){
         std::cerr << "Failed to load image." << '\n';
     }
 
-    sequential::applyGuassianBlur(imageHandler,2.00, true);
-    parallel::applyGuassianBlur(imageHandler,2.00, true);       
-    //sequential::applySobelEdgeDetection(imageHandler);
+    //sequential::applyGuassianBlur(imageHandler,2.00, true);
+    //parallel::applyGuassianBlur(imageHandler,2.00, true);       
+    sequential::applySobelEdgeDetection(imageHandler);
 
     // Image Sharpening (Approach 1: 3x3 Convolution Kernel)
     // sequential::applyImageSharpening(imageHandler, 1.0f);
