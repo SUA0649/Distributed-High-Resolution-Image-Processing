@@ -12,7 +12,8 @@ namespace sequential {
 
 namespace parallel {
     void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f,bool toSave = true);
-    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f);
+    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f, bool toSave = true);
+    void applySobelEdgeDetection(common::ImageHandler &imageHandler, bool toSave = true);
 }
 
 static fs::path resolveDirectory(const std::string& dirName) {
@@ -63,6 +64,6 @@ int main(int argc, char** argv){
     // Image Sharpening (Approach 1: 3x3 Convolution Kernel)
     // sequential::applyImageSharpening(imageHandler, 1.0f);
     // parallel::applyImageSharpening(imageHandler, 1.0f);
-
+    parallel::applySobelEdgeDetection(imageHandler);
     return 0;
 }

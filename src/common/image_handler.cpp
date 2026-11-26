@@ -46,7 +46,13 @@ namespace common
     bool ImageHandler::loadImage(const std::string &i_filename)
     {
         imageFileName = i_filename;
-        loadedImagePath = loadtargetDirectory / i_filename;
+        return loadFromPath(loadtargetDirectory / i_filename);
+    }
+
+    bool ImageHandler::loadFromPath(const fs::path &filePath)
+    {
+        loadedImagePath = filePath;
+        imageFileName = filePath.filename().string();
 
         if (!fs::exists(loadedImagePath))
         {
@@ -78,7 +84,6 @@ namespace common
             std::cerr << "Error: Could not read BMP header from file: " << loadedImagePath << '\n';
             return false;
         }
-        std::cout << header[0] << header[1] << header[2] << header[3] << header[4] << header[5] << header[6] << header[7] << header[8] << header[9] << header[10] << header[11] << header[12] << header[13] << header[14] << header[15] << header[16] << header[17] << header[18] << header[19] << header[20] << header[21] << header[22] << header[23] << '\n';
 
         imageWidth = *reinterpret_cast<uint32_t *>(&header[18]);
         imageHeight = *reinterpret_cast<uint32_t *>(&header[22]);
@@ -108,14 +113,18 @@ namespace common
 
     bool ImageHandler::saveImage(const std::string &o_filename, const std::string type, const std::vector<uint8_t> &modifiedPixelData)
     {
-
         fs::path finalOutputDir = savetargetDirectory / type;
-        if (!fs::exists(finalOutputDir))
+        return saveToPath(finalOutputDir / o_filename, modifiedPixelData);
+    }
+
+    bool ImageHandler::saveToPath(const fs::path &filePath, const std::vector<uint8_t> &modifiedPixelData)
+    {
+        if (filePath.has_parent_path() && !fs::exists(filePath.parent_path()))
         {
-            fs::create_directories(finalOutputDir);
+            fs::create_directories(filePath.parent_path());
         }
 
-        saveImagePath = finalOutputDir / o_filename;
+        saveImagePath = filePath;
 
         std::ofstream file(saveImagePath, std::ios::binary);
         if (!file.is_open())
@@ -133,6 +142,14 @@ namespace common
 
         std::cout << "Image saved successfully to: " << saveImagePath << '\n';
         return true;
+    }
+
+    void ImageHandler::setChunkData(uint32_t width, uint32_t height, std::vector<uint8_t> &&buffer)
+    {
+        imageWidth = width;
+        imageHeight = height;
+        imagePixelData = std::move(buffer);
+        original_imagePixelData = imagePixelData;
     }
 
     std::vector<uint8_t> &ImageHandler::getImagePixelData()

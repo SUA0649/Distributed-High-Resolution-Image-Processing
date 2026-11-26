@@ -33,14 +33,22 @@ namespace common{
             uint32_t imageHeight = 0;
 
         public:
+            // Default constructor for in-memory worker chunks or direct path I/O
+            ImageHandler() = default;
+
             // Constructor that takes a directory path as input, 
             // used explicitly to avoid implicit conversions
             explicit ImageHandler(const std::string& loadtargetDirectory,
                                   const std::string& savetargetDirectory);
 
             bool loadImage(const std::string& i_filename);
+            bool loadFromPath(const fs::path& filePath);
 
             bool saveImage(const std::string& o_filename, const std::string type,const std::vector<uint8_t>& modifiedPixelData);
+            bool saveToPath(const fs::path& filePath, const std::vector<uint8_t>& modifiedPixelData);
+
+            // Populate an in-memory chunk (54-byte header + raw pixel strip) for MPI workers
+            void setChunkData(uint32_t width, uint32_t height, std::vector<uint8_t>&& buffer);
 
             //Non const to allow for direct modification
             std::vector<uint8_t>& getImagePixelData();

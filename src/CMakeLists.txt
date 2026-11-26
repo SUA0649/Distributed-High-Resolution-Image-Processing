@@ -14,7 +14,8 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #in general compilers use custom functions or shortcuts, here we turn them off
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(OpenMP REQUIRED)   
+find_package(OpenMP REQUIRED)
+find_package(MPI REQUIRED)
 
 #Static object for the common module with the name common library which includes the two common files
 add_library(common_library common/image_handler.cpp common/image_handler.hpp)
@@ -24,8 +25,20 @@ target_include_directories(common_library PUBLIC common)
 
 #just the exectuable file name and from who it is compiled by
 add_executable(testing main.cpp Sequential/gaussian_blur.cpp Parallel/gaussian_blur.cpp Sequential/edge_detection_sobel.cpp Sequential/image_sharpening.cpp Parallel/image_sharpening.cpp
-    Sequential/algorithms_image.hpp)
+    Sequential/algorithms_image.hpp
+    Parallel/algorithms_image.hpp Parallel/edge_detection_sobel.cpp)
 
 
 #now link the library module created earlier to the executable
 target_link_libraries(testing PRIVATE common_library OpenMP::OpenMP_CXX)
+
+# Hybrid MPI + OpenMP executable
+add_executable(hybrid
+    mpi_main.cpp
+    Parallel/gaussian_blur.cpp
+    Parallel/image_sharpening.cpp
+    Parallel/edge_detection_sobel.cpp
+    Parallel/algorithms_image.hpp
+)
+target_include_directories(hybrid PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(hybrid PRIVATE common_library OpenMP::OpenMP_CXX MPI::MPI_CXX)

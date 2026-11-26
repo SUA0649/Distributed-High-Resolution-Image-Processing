@@ -8,7 +8,7 @@
 
 namespace parallel {
     
-    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f) {
+    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f, bool toSave = true) {
         const uint32_t width = imageHandler.getImageWidth();
         const uint32_t height = imageHandler.getImageHeight();                      
         
@@ -67,6 +67,10 @@ namespace parallel {
         std::cout << "Parallel Sharpening Time: " << (t1 - t0) << " s"
                   << " (strength=" << strength << ")\n";
 
-        imageHandler.saveImage("sharpened_par_" + imageHandler.getImageFileName(), "Sharpened", toBeModified);
+        if (toSave) {
+            imageHandler.saveImage("sharpened_par_" + imageHandler.getImageFileName(), "Sharpened", toBeModified);
+            return;
+        }
+        imageHandler.keepModified(toBeModified);
     }
 }

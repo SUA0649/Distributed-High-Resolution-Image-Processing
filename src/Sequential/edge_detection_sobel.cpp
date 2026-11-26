@@ -1,7 +1,8 @@
-#include "image_handler.hpp"
 #include <vector>
+#include <omp.h>
 #include <algorithm>
 #include <iostream>
+#include "image_handler.hpp"
 #include <cstdint>
 #include "algorithms_image.hpp"
 #include <cmath>
@@ -34,10 +35,11 @@ namespace sequential
     }
 
     void applySobelEdgeDetection(common::ImageHandler &imageHandler)
+    
     {
+        double start = omp_get_wtime();
         const uint32_t img_width = imageHandler.getImageWidth();
         const uint32_t img_height = imageHandler.getImageHeight();
-
 
         /*
         Grey Scaling the Image so that we can get better edge detection.
@@ -82,7 +84,8 @@ namespace sequential
                 toBeModified[mid + 2] = magnitude;
             }
         }
-
+        double end = omp_get_wtime();
+        std::cout<<"Total time taken for sobel edge detection with sequential method: "<<end-start<<"\n";
         imageHandler.saveImage("sobel_ " + imageHandler.getImageFileName(), "Sobel Edge Detection", toBeModified);
         
     }

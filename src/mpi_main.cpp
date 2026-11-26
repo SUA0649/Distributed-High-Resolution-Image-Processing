@@ -1,0 +1,269 @@
+#include "image_handler.hpp"
+#include "Parallel/algorithms_image.hpp"
+
+#include <mpi.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace {
+
+enum class FilterType : int {
+    GAUSSIAN = 0,
+    SHARPEN = 1,
+    SOBEL = 2
+};
+
+bool parseFilter(const std::string& name, FilterType& outFilter) {
+    if (name == "gaussian") {
+        outFilter = FilterType::GAUSSIAN;
+        return true;
+    }
+    if (name == "sharpen") {
+        outFilter = FilterType::SHARPEN;
+        return true;
+    }
+    if (name == "sobel") {
+        outFilter = FilterType::SOBEL;
+        return true;
+    }
+    return false;
+}
+
+int computeHaloRadius(FilterType filter, float param) {
+    switch (filter) {
+        case FilterType::GAUSSIAN:
+            return static_cast<int>(std::ceil(3.0f * param));
+        case FilterType::SHARPEN:
+            return 1;
+        case FilterType::SOBEL:
+            // applySobelEdgeDetection chains Gaussian(sigma=3.0 -> radius 9) + 3x3 Sobel (radius 1)
+            return 10;
+    }
+    return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    int provided = 0;
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+
+    int rank = 0;
+    int commSize = 0;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &commSize);
+
+    if (commSize < 2) {
+        if (rank == 0) {
+            std::cerr << "Error: Pure Master-Worker mode requires at least 2 MPI processes "
+                      << "(e.g., mpirun -np 2 ...).\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    if (argc < 4) {
+        if (rank == 0) {
+            std::cerr << "Usage: " << argv[0]
+                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param]\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    const fs::path inputPath = argv[1];
+    const std::string filterName = argv[2];
+    const fs::path outputPath = argv[3];
+
+    FilterType filter{};
+    if (!parseFilter(filterName, filter)) {
+        if (rank == 0) {
+            std::cerr << "Error: Unknown filter '" << filterName
+                      << "'. Valid options: gaussian, sharpen, sobel.\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    float param = (filter == FilterType::GAUSSIAN) ? 2.0f : 1.0f;
+    if (argc >= 5) {
+        param = std::stof(argv[4]);
+    }
+    const int haloRadius = computeHaloRadius(filter, param);
+
+    double tTotalStart = MPI_Wtime();
+    double tIoLoad = 0.0;
+
+    common::ImageHandler masterHandler;
+    int loadOk = 1;
+    uint32_t width = 0;
+    uint32_t height = 0;
+
+    if (rank == 0) {
+        double t0 = MPI_Wtime();
+        if (!masterHandler.loadFromPath(inputPath)) {
+            loadOk = 0;
+        } else {
+            width = masterHandler.getImageWidth();
+            height = masterHandler.getImageHeight();
+        }
+        tIoLoad = MPI_Wtime() - t0;
+    }
+
+    MPI_Barrier(MPI_COMM_WORLD);
+    double tScatterStart = MPI_Wtime();
+
+    int filterId = static_cast<int>(filter);
+    MPI_Bcast(&loadOk, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    if (!loadOk) {
+        MPI_Finalize();
+        return 1;
+    }
+
+    MPI_Bcast(&width, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&height, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&filterId, 1, MPI_INT, 0, MPI_COMM_WORLD);
+    MPI_Bcast(&param, 1, MPI_FLOAT, 0, MPI_COMM_WORLD);
+
+    const int numWorkers = commSize - 1;
+    const size_t rowBytes = static_cast<size_t>(width) * 3;
+
+    std::vector<int> sendcounts(commSize, 0);
+    std::vector<int> senddispls(commSize, 0);
+    std::vector<int> recvcounts(commSize, 0);
+    std::vector<int> recvdispls(commSize, 0);
+
+    int myOwnedRows = 0;
+    int myTopHalo = 0;
+    int myTotalRows = 0;
+
+    for (int r = 1; r < commSize; ++r) {
+        const int w = r - 1;
+        const int base = static_cast<int>(height) / numWorkers;
+        const int rem = static_cast<int>(height) % numWorkers;
+        const int owned = base + (w < rem ? 1 : 0);
+        const int startRow = w * base + std::min(w, rem);
+
+        const int topHalo = (owned > 0) ? std::min(haloRadius, startRow) : 0;
+        const int bottomHalo = (owned > 0) ? std::min(haloRadius, static_cast<int>(height) - (startRow + owned)) : 0;
+        const int sendStartRow = startRow - topHalo;
+        const int totalRows = topHalo + owned + bottomHalo;
+
+        sendcounts[r] = static_cast<int>(static_cast<size_t>(totalRows) * rowBytes);
+        senddispls[r] = static_cast<int>(static_cast<size_t>(sendStartRow) * rowBytes);
+        recvcounts[r] = static_cast<int>(static_cast<size_t>(owned) * rowBytes);
+        recvdispls[r] = static_cast<int>(static_cast<size_t>(startRow) * rowBytes);
+
+        if (r == rank) {
+            myOwnedRows = owned;
+            myTopHalo = topHalo;
+            myTotalRows = totalRows;
+        }
+    }
+
+    std::vector<uint8_t> localBuf;
+    uint8_t* workerRecvPtr = nullptr;
+    if (rank > 0) {
+        localBuf.resize(BMP_HEADER_SIZE + static_cast<size_t>(sendcounts[rank]), 0);
+        workerRecvPtr = localBuf.data() + BMP_HEADER_SIZE;
+    }
+
+    const uint8_t* masterSendPtr = (rank == 0)
+        ? (masterHandler.getOriginalPixelData().data() + BMP_HEADER_SIZE)
+        : nullptr;
+
+    MPI_Scatterv(
+        masterSendPtr, sendcounts.data(), senddispls.data(), MPI_UNSIGNED_CHAR,
+        workerRecvPtr, sendcounts[rank], MPI_UNSIGNED_CHAR,
+        0, MPI_COMM_WORLD
+    );
+
+    double tScatterEnd = MPI_Wtime();
+    double tScatter = tScatterEnd - tScatterStart;
+
+    // --- OpenMP Compute Phase (Workers only) ---
+    double tCompStart = MPI_Wtime();
+    common::ImageHandler chunkHandler;
+    if (rank > 0 && myOwnedRows > 0) {
+        chunkHandler.setChunkData(width, static_cast<uint32_t>(myTotalRows), std::move(localBuf));
+        switch (static_cast<FilterType>(filterId)) {
+            case FilterType::GAUSSIAN:
+                parallel::applyGuassianBlur(chunkHandler, param, false);
+                break;
+            case FilterType::SHARPEN:
+                parallel::applyImageSharpening(chunkHandler, param, false);
+                break;
+            case FilterType::SOBEL:
+                parallel::applySobelEdgeDetection(chunkHandler, false);
+                break;
+        }
+    }
+    double tCompEnd = MPI_Wtime();
+    double localCompTime = (rank > 0) ? (tCompEnd - tCompStart) : 0.0;
+
+    // --- Gather Phase ---
+    MPI_Barrier(MPI_COMM_WORLD);
+    double tGatherStart = MPI_Wtime();
+
+    std::vector<uint8_t> outputBuf;
+    uint8_t* masterRecvPtr = nullptr;
+    if (rank == 0) {
+        const auto& orig = masterHandler.getOriginalPixelData();
+        outputBuf.resize(orig.size());
+        std::copy(orig.begin(), orig.begin() + BMP_HEADER_SIZE, outputBuf.begin());
+        masterRecvPtr = outputBuf.data() + BMP_HEADER_SIZE;
+    }
+
+    const uint8_t* workerSendPtr = nullptr;
+    if (rank > 0 && myOwnedRows > 0) {
+        workerSendPtr = chunkHandler.getImagePixelData().data()
+                      + BMP_HEADER_SIZE
+                      + (static_cast<size_t>(myTopHalo) * rowBytes);
+    }
+
+    MPI_Gatherv(
+        workerSendPtr, recvcounts[rank], MPI_UNSIGNED_CHAR,
+        masterRecvPtr, recvcounts.data(), recvdispls.data(), MPI_UNSIGNED_CHAR,
+        0, MPI_COMM_WORLD
+    );
+
+    double tGather = MPI_Wtime() - tGatherStart;
+
+    double maxCompTime = 0.0;
+    double sumCompTime = 0.0;
+    MPI_Reduce(&localCompTime, &maxCompTime, 1, MPI_DOUBLE, MPI_MAX, 0, MPI_COMM_WORLD);
+    MPI_Reduce(&localCompTime, &sumCompTime, 1, MPI_DOUBLE, MPI_SUM, 0, MPI_COMM_WORLD);
+
+    if (rank == 0) {
+        double tSaveStart = MPI_Wtime();
+        bool saved = masterHandler.saveToPath(outputPath, outputBuf);
+        double tIoSave = MPI_Wtime() - tSaveStart;
+        double tTotal = MPI_Wtime() - tTotalStart;
+
+        std::cout << "\n=== Hybrid MPI+OpenMP Timing Breakdown ===\n"
+                  << "Processes (1 Master + " << numWorkers << " Workers): " << commSize << "\n"
+                  << "Image: " << width << "x" << height << " | Filter: " << filterName << "\n"
+                  << "I/O Load:          " << tIoLoad << " s\n"
+                  << "MPI Bcast+Scatter: " << tScatter << " s\n"
+                  << "OpenMP Compute:    max=" << maxCompTime << " s, avg=" << (sumCompTime / numWorkers) << " s\n"
+                  << "MPI Gather:        " << tGather << " s\n"
+                  << "I/O Save:          " << tIoSave << " s\n"
+                  << "Total Time:        " << tTotal << " s\n"
+                  << "==========================================\n";
+
+        if (!saved) {
+            MPI_Finalize();
+            return 1;
+        }
+    }
+
+    MPI_Finalize();
+    return 0;
+}
