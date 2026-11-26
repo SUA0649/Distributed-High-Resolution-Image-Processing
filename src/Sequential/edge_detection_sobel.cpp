@@ -34,7 +34,7 @@ namespace sequential
         imageHandler.keepModified(grey_scale_1D);
     }
 
-    void applySobelEdgeDetection(common::ImageHandler &imageHandler)
+    void applySobelEdgeDetection(common::ImageHandler &imageHandler, bool toSave)
     
     {
         double start = omp_get_wtime();
@@ -86,7 +86,11 @@ namespace sequential
         }
         double end = omp_get_wtime();
         std::cout<<"Total time taken for sobel edge detection with sequential method: "<<end-start<<"\n";
-        imageHandler.saveImage("sobel_ " + imageHandler.getImageFileName(), "Sobel Edge Detection", toBeModified);
+        if (toSave) {
+            imageHandler.saveImage("sobel_ " + imageHandler.getImageFileName(), "Sobel Edge Detection", toBeModified);
+            return;
+        }
+        imageHandler.keepModified(toBeModified);
         
     }
 }

@@ -6,8 +6,8 @@
 
 namespace sequential {
     void applyGuassianBlur(common::ImageHandler& imageHandler,float sigma = 1.18f, bool toSave = true);
-    void applySobelEdgeDetection(common::ImageHandler& imageHandler);
-    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f);
+    void applySobelEdgeDetection(common::ImageHandler& imageHandler, bool toSave = true);
+    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f, bool toSave = true);
 }
 
 namespace parallel {

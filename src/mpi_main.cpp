@@ -1,5 +1,6 @@
 #include "image_handler.hpp"
 #include "Parallel/algorithms_image.hpp"
+#include "Sequential/algorithms_image.hpp"
 
 #include <mpi.h>
 #include <algorithm>
@@ -60,27 +61,49 @@ int main(int argc, char** argv) {
     MPI_Comm_rank(MPI_COMM_WORLD, &rank);
     MPI_Comm_size(MPI_COMM_WORLD, &commSize);
 
-    if (commSize < 2) {
+    bool isSequential = false;
+    std::vector<std::string> positionalArgs;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--seq" || arg == "--sequential") {
+            isSequential = true;
+        } else {
+            positionalArgs.push_back(arg);
+        }
+    }
+
+    if (positionalArgs.size() < 3) {
         if (rank == 0) {
-            std::cerr << "Error: Pure Master-Worker mode requires at least 2 MPI processes "
-                      << "(e.g., mpirun -np 2 ...).\n";
+            std::cerr << "Usage:\n"
+                      << "  Hybrid (MPI+OpenMP): mpirun -np <P>=2+ " << argv[0]
+                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param]\n"
+                      << "  Sequential Baseline: " << argv[0]
+                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param] --seq\n";
         }
         MPI_Finalize();
         return 1;
     }
 
-    if (argc < 4) {
+    if (isSequential && commSize > 1) {
         if (rank == 0) {
-            std::cerr << "Usage: " << argv[0]
-                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param]\n";
+            std::cerr << "Error: --seq mode must be run as a single process (do not pass -np > 1).\n";
         }
         MPI_Finalize();
         return 1;
     }
 
-    const fs::path inputPath = argv[1];
-    const std::string filterName = argv[2];
-    const fs::path outputPath = argv[3];
+    if (!isSequential && commSize < 2) {
+        if (rank == 0) {
+            std::cerr << "Error: Hybrid mode requires at least 2 MPI processes (e.g., mpirun -np 2 ...).\n"
+                      << "For sequential execution, pass --seq explicitly.\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    const fs::path inputPath = positionalArgs[0];
+    const std::string filterName = positionalArgs[1];
+    const fs::path outputPath = positionalArgs[2];
 
     FilterType filter{};
     if (!parseFilter(filterName, filter)) {
@@ -93,9 +116,54 @@ int main(int argc, char** argv) {
     }
 
     float param = (filter == FilterType::GAUSSIAN) ? 2.0f : 1.0f;
-    if (argc >= 5) {
-        param = std::stof(argv[4]);
+    if (positionalArgs.size() >= 4) {
+        param = std::stof(positionalArgs[3]);
     }
+
+    if (isSequential) {
+        double tTotalStart = MPI_Wtime();
+
+        double tLoadStart = MPI_Wtime();
+        common::ImageHandler seqHandler;
+        if (!seqHandler.loadFromPath(inputPath)) {
+            MPI_Finalize();
+            return 1;
+        }
+        double tIoLoad = MPI_Wtime() - tLoadStart;
+
+        double tCompStart = MPI_Wtime();
+        switch (filter) {
+            case FilterType::GAUSSIAN:
+                sequential::applyGuassianBlur(seqHandler, param, false);
+                break;
+            case FilterType::SHARPEN:
+                sequential::applyImageSharpening(seqHandler, param, false);
+                break;
+            case FilterType::SOBEL:
+                sequential::applySobelEdgeDetection(seqHandler, false);
+                break;
+        }
+        double tComp = MPI_Wtime() - tCompStart;
+
+        double tSaveStart = MPI_Wtime();
+        bool saved = seqHandler.saveToPath(outputPath, seqHandler.getImagePixelData());
+        double tIoSave = MPI_Wtime() - tSaveStart;
+        double tTotal = MPI_Wtime() - tTotalStart;
+
+        std::cout << "\n=== Sequential Timing Breakdown ===\n"
+                  << "Mode:               Sequential (1 Process, 1 Thread)\n"
+                  << "Image:              " << seqHandler.getImageWidth() << "x" << seqHandler.getImageHeight()
+                  << " | Filter: " << filterName << "\n"
+                  << "I/O Load:           " << tIoLoad << " s\n"
+                  << "Sequential Compute: " << tComp << " s\n"
+                  << "I/O Save:           " << tIoSave << " s\n"
+                  << "Total Time:         " << tTotal << " s\n"
+                  << "===================================\n";
+
+        MPI_Finalize();
+        return saved ? 0 : 1;
+    }
+
     const int haloRadius = computeHaloRadius(filter, param);
 
     double tTotalStart = MPI_Wtime();

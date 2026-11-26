@@ -9,7 +9,7 @@
 
 namespace sequential {
     
-    void applyImageSharpening(common::ImageHandler& imageHandler, float strength = 1.0f) {
+    void applyImageSharpening(common::ImageHandler& imageHandler, float strength, bool toSave) {
         const uint32_t width = imageHandler.getImageWidth();
         const uint32_t height = imageHandler.getImageHeight();                      
         
@@ -65,6 +65,10 @@ namespace sequential {
         std::cout << "Sequential Sharpening Time: " << (t1 - t0) << " s"
                   << " (strength=" << strength << ")\n";
 
-        imageHandler.saveImage("sharpened_seq_" + imageHandler.getImageFileName(), "Sharpened", toBeModified);
+        if (toSave) {
+            imageHandler.saveImage("sharpened_seq_" + imageHandler.getImageFileName(), "Sharpened", toBeModified);
+            return;
+        }
+        imageHandler.keepModified(toBeModified);
     }
 }

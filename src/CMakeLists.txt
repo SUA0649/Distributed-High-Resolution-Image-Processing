@@ -32,13 +32,17 @@ add_executable(testing main.cpp Sequential/gaussian_blur.cpp Parallel/gaussian_b
 #now link the library module created earlier to the executable
 target_link_libraries(testing PRIVATE common_library OpenMP::OpenMP_CXX)
 
-# Hybrid MPI + OpenMP executable
+# Hybrid MPI + OpenMP executable (also supports --seq for sequential baseline comparison)
 add_executable(hybrid
     mpi_main.cpp
     Parallel/gaussian_blur.cpp
     Parallel/image_sharpening.cpp
     Parallel/edge_detection_sobel.cpp
     Parallel/algorithms_image.hpp
+    Sequential/gaussian_blur.cpp
+    Sequential/image_sharpening.cpp
+    Sequential/edge_detection_sobel.cpp
+    Sequential/algorithms_image.hpp
 )
 target_include_directories(hybrid PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(hybrid PRIVATE common_library OpenMP::OpenMP_CXX MPI::MPI_CXX)
