@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -19,6 +20,29 @@ enum class FilterType : int {
     GAUSSIAN = 0,
     SHARPEN = 1,
     SOBEL = 2
+};
+
+struct SequentialTiming {
+    bool ok = false;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    double ioLoad = 0.0;
+    double compute = 0.0;
+    double ioSave = 0.0;
+    double total = 0.0;
+};
+
+struct HybridTiming {
+    bool ok = false;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    double ioLoad = 0.0;
+    double scatter = 0.0;
+    double maxComp = 0.0;
+    double avgComp = 0.0;
+    double gather = 0.0;
+    double ioSave = 0.0;
+    double total = 0.0;
 };
 
 bool parseFilter(const std::string& name, FilterType& outFilter) {
@@ -37,6 +61,18 @@ bool parseFilter(const std::string& name, FilterType& outFilter) {
     return false;
 }
 
+std::string filterDisplayName(FilterType filter) {
+    switch (filter) {
+        case FilterType::GAUSSIAN:
+            return "Gaussian Blur";
+        case FilterType::SHARPEN:
+            return "Image Sharpening";
+        case FilterType::SOBEL:
+            return "Edge Detection";
+    }
+    return "Unknown";
+}
+
 int computeHaloRadius(FilterType filter, float param) {
     switch (filter) {
         case FilterType::GAUSSIAN:
@@ -50,120 +86,51 @@ int computeHaloRadius(FilterType filter, float param) {
     return 0;
 }
 
-} // namespace
+SequentialTiming runSequential(const fs::path& inputPath,
+                               FilterType filter,
+                               float param,
+                               const fs::path& outputPath) {
+    SequentialTiming timing;
+    double tTotalStart = MPI_Wtime();
 
-int main(int argc, char** argv) {
-    int provided = 0;
-    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
-
-    int rank = 0;
-    int commSize = 0;
-    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
-    MPI_Comm_size(MPI_COMM_WORLD, &commSize);
-
-    bool isSequential = false;
-    std::vector<std::string> positionalArgs;
-    for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
-        if (arg == "--seq" || arg == "--sequential") {
-            isSequential = true;
-        } else {
-            positionalArgs.push_back(arg);
-        }
+    double tLoadStart = MPI_Wtime();
+    common::ImageHandler seqHandler;
+    if (!seqHandler.loadFromPath(inputPath)) {
+        return timing;
     }
+    timing.ioLoad = MPI_Wtime() - tLoadStart;
+    timing.width = seqHandler.getImageWidth();
+    timing.height = seqHandler.getImageHeight();
 
-    if (positionalArgs.size() < 3) {
-        if (rank == 0) {
-            std::cerr << "Usage:\n"
-                      << "  Hybrid (MPI+OpenMP): mpirun -np <P>=2+ " << argv[0]
-                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param]\n"
-                      << "  Sequential Baseline: " << argv[0]
-                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param] --seq\n";
-        }
-        MPI_Finalize();
-        return 1;
+    double tCompStart = MPI_Wtime();
+    switch (filter) {
+        case FilterType::GAUSSIAN:
+            sequential::applyGuassianBlur(seqHandler, param, false);
+            break;
+        case FilterType::SHARPEN:
+            sequential::applyImageSharpening(seqHandler, param, false);
+            break;
+        case FilterType::SOBEL:
+            sequential::applySobelEdgeDetection(seqHandler, false);
+            break;
     }
+    timing.compute = MPI_Wtime() - tCompStart;
 
-    if (isSequential && commSize > 1) {
-        if (rank == 0) {
-            std::cerr << "Error: --seq mode must be run as a single process (do not pass -np > 1).\n";
-        }
-        MPI_Finalize();
-        return 1;
-    }
+    double tSaveStart = MPI_Wtime();
+    bool saved = seqHandler.saveToPath(outputPath, seqHandler.getImagePixelData());
+    timing.ioSave = MPI_Wtime() - tSaveStart;
+    timing.total = MPI_Wtime() - tTotalStart;
+    timing.ok = saved;
+    return timing;
+}
 
-    if (!isSequential && commSize < 2) {
-        if (rank == 0) {
-            std::cerr << "Error: Hybrid mode requires at least 2 MPI processes (e.g., mpirun -np 2 ...).\n"
-                      << "For sequential execution, pass --seq explicitly.\n";
-        }
-        MPI_Finalize();
-        return 1;
-    }
-
-    const fs::path inputPath = positionalArgs[0];
-    const std::string filterName = positionalArgs[1];
-    const fs::path outputPath = positionalArgs[2];
-
-    FilterType filter{};
-    if (!parseFilter(filterName, filter)) {
-        if (rank == 0) {
-            std::cerr << "Error: Unknown filter '" << filterName
-                      << "'. Valid options: gaussian, sharpen, sobel.\n";
-        }
-        MPI_Finalize();
-        return 1;
-    }
-
-    float param = (filter == FilterType::GAUSSIAN) ? 2.0f : 1.0f;
-    if (positionalArgs.size() >= 4) {
-        param = std::stof(positionalArgs[3]);
-    }
-
-    if (isSequential) {
-        double tTotalStart = MPI_Wtime();
-
-        double tLoadStart = MPI_Wtime();
-        common::ImageHandler seqHandler;
-        if (!seqHandler.loadFromPath(inputPath)) {
-            MPI_Finalize();
-            return 1;
-        }
-        double tIoLoad = MPI_Wtime() - tLoadStart;
-
-        double tCompStart = MPI_Wtime();
-        switch (filter) {
-            case FilterType::GAUSSIAN:
-                sequential::applyGuassianBlur(seqHandler, param, false);
-                break;
-            case FilterType::SHARPEN:
-                sequential::applyImageSharpening(seqHandler, param, false);
-                break;
-            case FilterType::SOBEL:
-                sequential::applySobelEdgeDetection(seqHandler, false);
-                break;
-        }
-        double tComp = MPI_Wtime() - tCompStart;
-
-        double tSaveStart = MPI_Wtime();
-        bool saved = seqHandler.saveToPath(outputPath, seqHandler.getImagePixelData());
-        double tIoSave = MPI_Wtime() - tSaveStart;
-        double tTotal = MPI_Wtime() - tTotalStart;
-
-        std::cout << "\n=== Sequential Timing Breakdown ===\n"
-                  << "Mode:               Sequential (1 Process, 1 Thread)\n"
-                  << "Image:              " << seqHandler.getImageWidth() << "x" << seqHandler.getImageHeight()
-                  << " | Filter: " << filterName << "\n"
-                  << "I/O Load:           " << tIoLoad << " s\n"
-                  << "Sequential Compute: " << tComp << " s\n"
-                  << "I/O Save:           " << tIoSave << " s\n"
-                  << "Total Time:         " << tTotal << " s\n"
-                  << "===================================\n";
-
-        MPI_Finalize();
-        return saved ? 0 : 1;
-    }
-
+HybridTiming runHybrid(int rank,
+                       int commSize,
+                       const fs::path& inputPath,
+                       FilterType filter,
+                       float param,
+                       const fs::path& outputPath) {
+    HybridTiming timing;
     const int haloRadius = computeHaloRadius(filter, param);
 
     double tTotalStart = MPI_Wtime();
@@ -191,8 +158,7 @@ int main(int argc, char** argv) {
     int filterId = static_cast<int>(filter);
     MPI_Bcast(&loadOk, 1, MPI_INT, 0, MPI_COMM_WORLD);
     if (!loadOk) {
-        MPI_Finalize();
-        return 1;
+        return timing;
     }
 
     MPI_Bcast(&width, 1, MPI_UINT32_T, 0, MPI_COMM_WORLD);
@@ -253,8 +219,7 @@ int main(int argc, char** argv) {
         0, MPI_COMM_WORLD
     );
 
-    double tScatterEnd = MPI_Wtime();
-    double tScatter = tScatterEnd - tScatterStart;
+    double tScatter = MPI_Wtime() - tScatterStart;
 
     // --- OpenMP Compute Phase (Workers only) ---
     double tCompStart = MPI_Wtime();
@@ -273,8 +238,7 @@ int main(int argc, char** argv) {
                 break;
         }
     }
-    double tCompEnd = MPI_Wtime();
-    double localCompTime = (rank > 0) ? (tCompEnd - tCompStart) : 0.0;
+    double localCompTime = (rank > 0) ? (MPI_Wtime() - tCompStart) : 0.0;
 
     // --- Gather Phase ---
     MPI_Barrier(MPI_COMM_WORLD);
@@ -315,20 +279,210 @@ int main(int argc, char** argv) {
         double tIoSave = MPI_Wtime() - tSaveStart;
         double tTotal = MPI_Wtime() - tTotalStart;
 
-        std::cout << "\n=== Hybrid MPI+OpenMP Timing Breakdown ===\n"
-                  << "Processes (1 Master + " << numWorkers << " Workers): " << commSize << "\n"
-                  << "Image: " << width << "x" << height << " | Filter: " << filterName << "\n"
-                  << "I/O Load:          " << tIoLoad << " s\n"
-                  << "MPI Bcast+Scatter: " << tScatter << " s\n"
-                  << "OpenMP Compute:    max=" << maxCompTime << " s, avg=" << (sumCompTime / numWorkers) << " s\n"
-                  << "MPI Gather:        " << tGather << " s\n"
-                  << "I/O Save:          " << tIoSave << " s\n"
-                  << "Total Time:        " << tTotal << " s\n"
-                  << "==========================================\n";
+        timing.ok = saved;
+        timing.width = width;
+        timing.height = height;
+        timing.ioLoad = tIoLoad;
+        timing.scatter = tScatter;
+        timing.maxComp = maxCompTime;
+        timing.avgComp = sumCompTime / numWorkers;
+        timing.gather = tGather;
+        timing.ioSave = tIoSave;
+        timing.total = tTotal;
+    } else {
+        timing.ok = true;
+    }
 
-        if (!saved) {
+    return timing;
+}
+
+class CoutSilencer {
+public:
+    explicit CoutSilencer(bool enabled) : enabled_(enabled) {
+        if (enabled_) {
+            oldBuf_ = std::cout.rdbuf(nullStream_.rdbuf());
+        }
+    }
+    ~CoutSilencer() {
+        restore();
+    }
+    void restore() {
+        if (enabled_ && oldBuf_ != nullptr) {
+            std::cout.rdbuf(oldBuf_);
+            oldBuf_ = nullptr;
+        }
+    }
+private:
+    bool enabled_ = false;
+    std::streambuf* oldBuf_ = nullptr;
+    std::ostream nullStream_{nullptr};
+};
+
+void printComparison(const std::string& opName,
+                     const SequentialTiming& seq,
+                     const HybridTiming& hyb) {
+    const double hybPipeline = hyb.scatter + hyb.maxComp + hyb.gather;
+    const double compDiff = seq.compute - hybPipeline;
+    const double compPct = (seq.compute > 0.0) ? ((compDiff / seq.compute) * 100.0) : 0.0;
+    const double compSpeedup = (hybPipeline > 0.0) ? (seq.compute / hybPipeline) : 0.0;
+
+    std::cout << std::fixed << std::setprecision(4)
+              << "\n=== Comparison: " << opName << " (Sequential vs Hybrid) ===\n"
+              << "Time taken of " << opName << " (Sequential): " << seq.compute << " s\n"
+              << "Time taken of " << opName << " (Parallel):   " << hybPipeline << " s\n"
+              << "Time difference: " << compDiff << " s\n"
+              << std::setprecision(2)
+              << "Total increase with parallel: " << compPct << "% (" << compSpeedup << "x speedup)\n"
+              << "=========================================================\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    int provided = 0;
+    MPI_Init_thread(&argc, &argv, MPI_THREAD_FUNNELED, &provided);
+
+    int rank = 0;
+    int commSize = 0;
+    MPI_Comm_rank(MPI_COMM_WORLD, &rank);
+    MPI_Comm_size(MPI_COMM_WORLD, &commSize);
+
+    bool isSequential = false;
+    bool isCompare = false;
+    std::vector<std::string> positionalArgs;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--seq" || arg == "--sequential") {
+            isSequential = true;
+        } else if (arg == "--compare" || arg == "compare") {
+            isCompare = true;
+        } else {
+            positionalArgs.push_back(arg);
+        }
+    }
+
+    if (positionalArgs.size() < 3) {
+        if (rank == 0) {
+            std::cerr << "Usage:\n"
+                      << "  Hybrid (MPI+OpenMP): mpirun -np <P>=2+ " << argv[0]
+                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param]\n"
+                      << "  Sequential Baseline: " << argv[0]
+                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param] --seq\n"
+                      << "  Compare Both:        mpirun -np <P>=2+ " << argv[0]
+                      << " <input_image_path> <filter: gaussian|sharpen|sobel> <output_path> [param] --compare\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    if (isSequential && isCompare) {
+        if (rank == 0) {
+            std::cerr << "Error: Cannot combine --seq and --compare.\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    if (isSequential && commSize > 1) {
+        if (rank == 0) {
+            std::cerr << "Error: --seq mode must be run as a single process (do not pass -np > 1).\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    if (!isSequential && commSize < 2) {
+        if (rank == 0) {
+            std::cerr << "Error: " << (isCompare ? "Compare" : "Hybrid")
+                      << " mode requires at least 2 MPI processes (e.g., mpirun -np 2 ...).\n"
+                      << "For sequential execution, pass --seq explicitly.\n";
+        }
+        MPI_Finalize();
+        return 1;
+    }
+
+    FilterType filter{};
+    fs::path inputPath;
+    std::string filterName;
+    fs::path outputPath;
+
+    // Support both `<input> <filter> <output>` and `compare <filter> <input> <output>`
+    FilterType firstArgFilter{};
+    FilterType secondArgFilter{};
+    if (isCompare && parseFilter(positionalArgs[0], firstArgFilter) &&
+        !parseFilter(positionalArgs[1], secondArgFilter)) {
+        filterName = positionalArgs[0];
+        filter = firstArgFilter;
+        inputPath = positionalArgs[1];
+        outputPath = positionalArgs[2];
+    } else {
+        inputPath = positionalArgs[0];
+        filterName = positionalArgs[1];
+        outputPath = positionalArgs[2];
+        if (!parseFilter(filterName, filter)) {
+            if (rank == 0) {
+                std::cerr << "Error: Unknown filter '" << filterName
+                          << "'. Valid options: gaussian, sharpen, sobel.\n";
+            }
             MPI_Finalize();
             return 1;
+        }
+    }
+
+    float param = (filter == FilterType::GAUSSIAN) ? 2.0f : 1.0f;
+    if (positionalArgs.size() >= 4) {
+        param = std::stof(positionalArgs[3]);
+    }
+
+    if (isSequential) {
+        SequentialTiming seq = runSequential(inputPath, filter, param, outputPath);
+        if (!seq.ok) {
+            MPI_Finalize();
+            return 1;
+        }
+
+        std::cout << "\n=== Sequential Timing Breakdown ===\n"
+                  << "Mode:               Sequential (1 Process, 1 Thread)\n"
+                  << "Image:              " << seq.width << "x" << seq.height
+                  << " | Filter: " << filterName << "\n"
+                  << "I/O Load:           " << seq.ioLoad << " s\n"
+                  << "Sequential Compute: " << seq.compute << " s\n"
+                  << "I/O Save:           " << seq.ioSave << " s\n"
+                  << "Total Time:         " << seq.total << " s\n"
+                  << "===================================\n";
+
+        MPI_Finalize();
+        return 0;
+    }
+
+    CoutSilencer silencer(isCompare);
+    HybridTiming hyb = runHybrid(rank, commSize, inputPath, filter, param, outputPath);
+    if (!hyb.ok) {
+        MPI_Finalize();
+        return 1;
+    }
+
+    if (rank == 0) {
+        if (isCompare) {
+            SequentialTiming seq = runSequential(inputPath, filter, param, outputPath);
+            silencer.restore();
+            if (!seq.ok) {
+                MPI_Finalize();
+                return 1;
+            }
+            printComparison(filterDisplayName(filter), seq, hyb);
+        } else {
+            const int numWorkers = commSize - 1;
+            std::cout << "\n=== Hybrid MPI+OpenMP Timing Breakdown ===\n"
+                      << "Processes (1 Master + " << numWorkers << " Workers): " << commSize << "\n"
+                      << "Image: " << hyb.width << "x" << hyb.height << " | Filter: " << filterName << "\n"
+                      << "I/O Load:          " << hyb.ioLoad << " s\n"
+                      << "MPI Bcast+Scatter: " << hyb.scatter << " s\n"
+                      << "OpenMP Compute:    max=" << hyb.maxComp << " s, avg=" << hyb.avgComp << " s\n"
+                      << "MPI Gather:        " << hyb.gather << " s\n"
+                      << "I/O Save:          " << hyb.ioSave << " s\n"
+                      << "Total Time:        " << hyb.total << " s\n"
+                      << "==========================================\n";
         }
     }
 
