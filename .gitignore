@@ -7,3 +7,7 @@ cmake-build-*/
 .idea/
 CMakeCache.txt
 CMakeFiles/
+dataset/
+dataset_raw/
+benchmark_results/
+
