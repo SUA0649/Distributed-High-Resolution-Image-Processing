@@ -127,7 +127,7 @@ The unified driver (`src/mpi_main.cpp`) implements a **two-level Hybrid MPI + Op
 | :--- | :--- | :--- |
 | **`Shaheer Uddin Ahmed`** (`23K-0649`) | **Module Unification & Sobel Edge Detection**<br>• `src/common/image_handler.hpp` / `.cpp`<br>• `src/mpi_main.cpp`, `src/main.cpp`, `src/CMakeLists.txt`<br>• `src/Sequential/edge_detection_sobel.cpp`<br>• `src/Parallel/edge_detection_sobel.cpp` |<br>• Built the hybrid MPI + OpenMP driver (`mpi_main.cpp`) with halo-aware `MPI_Scatterv`/`MPI_Gatherv`, `--seq`, and `--compare` modes.<br>• Implemented sequential and OpenMP-parallel Sobel Edge Detection (Gaussian pre-blur, luminance grayscale, $G_x$/$G_y$ gradient magnitude). |
 | **`M. Faizan Jawaid`** (`23K-0688`) | **Gaussian Blur**<br>• `src/Sequential/gaussian_blur.cpp`<br>• `src/Parallel/gaussian_blur.cpp` | • Designed the unified `common::ImageHandler` 1D BMP pipeline and `setChunkData` chunk wrapper.<br> • Implemented dynamic $\sigma$-driven 2D Gaussian kernel generation and edge clamping.<br>• Optimized the parallel implementation using **kernel separability** (two 1D horizontal/vertical passes) with `#pragma omp parallel for schedule(static)`. |
-| **`M. Yahay Shaikh`** (`23K-0718`) | **Image Sharpening**<br>• `src/Sequential/image_sharpening.cpp`<br>• `src/Parallel/image_sharpening.cpp` | • Implemented 3×3 4-neighbor (5-point) Laplacian stencil sharpening with configurable `strength`.<br>• Optimized coordinate clamping, zero-corner skipping, shared RGB base-offset lookup, and static OpenMP row scheduling. |
+| **`M. Yahya Shaikh`** (`23K-0718`) | **Image Sharpening**<br>• `src/Sequential/image_sharpening.cpp`<br>• `src/Parallel/image_sharpening.cpp` | • Implemented 3×3 4-neighbor (5-point) Laplacian stencil sharpening with configurable `strength`.<br>• Optimized coordinate clamping, zero-corner skipping, shared RGB base-offset lookup, and static OpenMP row scheduling. |
 
 ---
 
@@ -159,23 +159,23 @@ Across the full 250-image workload, total compute time dropped from **1,469.85 s
 
 ### 5.3 Scaling Breakdown by Resolution Tier (50 Images per Tier)
 
-| Resolution | Operator | Images | Total Seq. Time (s) | Total Parallel Time (s) | Time Saved (s) | Collective Improvement | Collective Speedup |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `800x600` | Gaussian Blur | 50 | `13.4521` | `0.7069` | `12.7452` | `94.75%` | `19.03x` |
-| `800x600` | Image Sharpening | 50 | `0.0928` | `0.3387` | `-0.2459` | `-264.98%` | `0.27x` |
-| `800x600` | Sobel Edge Detection | 50 | `32.4084` | `0.9527` | `31.4557` | `97.06%` | `34.02x` |
-| `1024x768` | Gaussian Blur | 50 | `22.1744` | `0.9053` | `21.2691` | `95.92%` | `24.49x` |
-| `1024x768` | Image Sharpening | 50 | `0.1530` | `0.3255` | `-0.1725` | `-112.75%` | `0.47x` |
-| `1024x768` | Sobel Edge Detection | 50 | `53.3512` | `1.3281` | `52.0231` | `97.51%` | `40.17x` |
-| `1920x1080` | Gaussian Blur | 50 | `59.0284` | `1.9009` | `57.1275` | `96.78%` | `31.05x` |
-| `1920x1080` | Image Sharpening | 50 | `0.4319` | `0.4565` | `-0.0246` | `-5.70%` | `0.95x` |
-| `1920x1080` | Sobel Edge Detection | 50 | `139.8086` | `3.4547` | `136.3539` | `97.53%` | `40.47x` |
-| `2560x1440` | Gaussian Blur | 50 | `104.6872` | `3.1076` | `101.5796` | `97.03%` | `33.69x` |
-| `2560x1440` | Image Sharpening | 50 | `0.7755` | `0.8022` | `-0.0267` | `-3.44%` | `0.97x` |
-| `2560x1440` | Sobel Edge Detection | 50 | `248.3747` | `5.0209` | `243.3538` | `97.98%` | `49.47x` |
-| `3840x2160` | Gaussian Blur | 50 | `235.0141` | `6.6291` | `228.3850` | `97.18%` | `35.45x` |
-| `3840x2160` | Image Sharpening | 50 | `1.7983` | `1.1237` | `0.6746` | `37.51%` | `1.60x` |
-| `3840x2160` | Sobel Edge Detection | 50 | `558.2970` | `10.3215` | `547.9755` | `98.15%` | `54.09x` |
+| Resolution  | Operator             | Images | Total Seq. Time (s) | Total Parallel Time (s) | Time Saved (s) | Collective Improvement | Collective Speedup |
+| :---------- | :------------------- | :----: | :-----------------: | :---------------------: | :------------: | :--------------------: | :----------------: |
+| `800x600`   | Gaussian Blur        |   50   |      `13.4521`      |        `0.7069`         |   `12.7452`    |        `94.75%`        |      `19.03x`      |
+| `800x600`   | Image Sharpening     |   50   |      `0.0928`       |        `0.3387`         |   `-0.2459`    |       `-264.98%`       |      `0.27x`       |
+| `800x600`   | Sobel Edge Detection |   50   |      `32.4084`      |        `0.9527`         |   `31.4557`    |        `97.06%`        |      `34.02x`      |
+| `1024x768`  | Gaussian Blur        |   50   |      `22.1744`      |        `0.9053`         |   `21.2691`    |        `95.92%`        |      `24.49x`      |
+| `1024x768`  | Image Sharpening     |   50   |      `0.1530`       |        `0.3255`         |   `-0.1725`    |       `-112.75%`       |      `0.47x`       |
+| `1024x768`  | Sobel Edge Detection |   50   |      `53.3512`      |        `1.3281`         |   `52.0231`    |        `97.51%`        |      `40.17x`      |
+| `1920x1080` | Gaussian Blur        |   50   |      `59.0284`      |        `1.9009`         |   `57.1275`    |        `96.78%`        |      `31.05x`      |
+| `1920x1080` | Image Sharpening     |   50   |      `0.4319`       |        `0.4565`         |   `-0.0246`    |        `-5.70%`        |      `0.95x`       |
+| `1920x1080` | Sobel Edge Detection |   50   |     `139.8086`      |        `3.4547`         |   `136.3539`   |        `97.53%`        |      `40.47x`      |
+| `2560x1440` | Gaussian Blur        |   50   |     `104.6872`      |        `3.1076`         |   `101.5796`   |        `97.03%`        |      `33.69x`      |
+| `2560x1440` | Image Sharpening     |   50   |      `0.7755`       |        `0.8022`         |   `-0.0267`    |        `-3.44%`        |      `0.97x`       |
+| `2560x1440` | Sobel Edge Detection |   50   |     `248.3747`      |        `5.0209`         |   `243.3538`   |        `97.98%`        |      `49.47x`      |
+| `3840x2160` | Gaussian Blur        |   50   |     `235.0141`      |        `6.6291`         |   `228.3850`   |        `97.18%`        |      `35.45x`      |
+| `3840x2160` | Image Sharpening     |   50   |      `1.7983`       |        `1.1237`         |    `0.6746`    |        `37.51%`        |      `1.60x`       |
+| `3840x2160` | Sobel Edge Detection |   50   |     `558.2970`      |        `10.3215`        |   `547.9755`   |        `98.15%`        |      `54.09x`      |
 
 ### 5.4 Key Observations & Conclusion
 1. **Compute-Intensive Kernels Achieve Massive Gains:** Gaussian Blur (`32.78x` collective) and Sobel Edge Detection (`48.97x` collective, peaking at **`54.09x` on 4K images**) benefit both from hybrid MPI+OpenMP parallelism and the 2D-to-1D separable Gaussian decomposition, turning multi-minute sequential batches into sub-minute runs.

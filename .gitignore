@@ -10,4 +10,7 @@ CMakeFiles/
 dataset/
 dataset_raw/
 benchmark_results/
+.DS_Store
+__pycache__/
+*.pyc
 
